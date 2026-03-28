@@ -1,0 +1,169 @@
+version: "3.8"
+
+services:
+
+  # ─── FastAPI (Production) ──────────────────────────────────────────────────
+  fastapi:
+    build: .
+    container_name: docu_search_server
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    command: uvicorn main:app --host 0.0.0.0 --port 8080
+    networks:
+      - search_net
+    profiles: ["prod"]
+
+  # ─── FastAPI (Development — live reload + bind mount) ──────────────────────
+  fastapi-dev:
+    build: .
+    container_name: docu_search_server-dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./:/app:cached
+    ports:
+      - "8080:8080"
+    command: uvicorn main:app --host 0.0.0.0 --port 8080 --reload
+    networks:
+      - search_net
+    profiles: ["dev"]
+
+  worker:
+    build: .
+    container_name: indexing-worker
+    command: python src/utils/worker.py
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./:/app:cached   # Remove this line in prod if you don't want bind mount
+    networks:
+      - search_net
+    restart: unless-stopped
+    profiles: ["dev", "prod"]
+
+  postgres:
+    image: postgres:13
+    container_name: docu_search_postgres-db-v1.0.2
+    restart: always
+    env_file:
+      - .env
+    ports:
+      - "8899:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h 127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - search_net
+    profiles: ["dev", "prod"]
+
+  elasticsearch:
+    image: elasticsearch:8.12.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false        # Disable auth for local dev
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m     # Limit memory usage
+      - cluster.name=doc-search-cluster
+    ports:
+      - "9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    networks:
+      - search_net
+    restart: unless-stopped
+    profiles: ["dev", "prod"]
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - search_net
+    restart: unless-stopped
+    profiles: ["dev", "prod"]
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"       # AMQP protocol
+      - "15672:15672"     # Management UI → http://localhost:15672
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    networks:
+      - search_net
+    restart: unless-stopped
+    profiles: ["dev", "prod"]
+
+volumes:
+  postgres_data:
+  es_data:
+  redis_data:
+  rabbitmq_data:
+
+networks:
+  search_net:
+    driver: bridge

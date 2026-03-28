@@ -1,0 +1,418 @@
+{
+  "info": {
+    "name": "Document Search API",
+    "_postman_id": "d1e2f3a4-b5c6-7890-abcd-ef1234567890",
+    "description": "Complete API collection for the distributed document search service.\n\nSetup:\n1. Run `POST /tenant/register` or `POST /tenant/login` — the token is saved automatically to the `token` variable.\n2. All protected requests use `{{token}}` via Bearer auth.\n3. After indexing a document, `doc_id` is saved automatically for use in GET/DELETE requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string",
+      "description": "JWT — auto-populated after login or register"
+    },
+    {
+      "key": "doc_id",
+      "value": "",
+      "type": "string",
+      "description": "Document ID — auto-populated after POST /documents"
+    },
+    {
+      "key": "tenant_email",
+      "value": "test@example.com",
+      "type": "string"
+    },
+    {
+      "key": "tenant_password",
+      "value": "secret123",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health/",
+              "host": ["{{base_url}}"],
+              "path": ["health", ""]
+            },
+            "description": "Returns the status of all dependent services: Elasticsearch, Redis, RabbitMQ, and PostgreSQL.\n\nReturns 200 if all services are healthy, 207 if any are degraded."
+          },
+          "response": [
+            {
+              "name": "All healthy",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"ok\",\n  \"services\": {\n    \"elasticsearch\": \"ok\",\n    \"redis\": \"ok\",\n    \"rabbitmq\": \"ok\",\n    \"postgres\": \"ok\"\n  }\n}"
+            },
+            {
+              "name": "Degraded",
+              "status": "Multi-Status",
+              "code": 207,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"degraded\",\n  \"services\": {\n    \"elasticsearch\": \"ok\",\n    \"redis\": \"down\",\n    \"rabbitmq\": \"ok\",\n    \"postgres\": \"ok\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.status && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('token', res.data.token);",
+                  "    console.log('Token saved:', res.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tenant_email}}\",\n  \"password\": \"{{tenant_password}}\",\n  \"name\": \"Test Tenant\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/tenant/register",
+              "host": ["{{base_url}}"],
+              "path": ["tenant", "register"]
+            },
+            "description": "Register a new tenant account. Returns a JWT token that is automatically saved to the `token` collection variable."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": true,\n  \"data\": {\n    \"tenant_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"email\": \"test@example.com\",\n    \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\"\n  }\n}"
+            },
+            {
+              "name": "Email already registered",
+              "status": "Conflict",
+              "code": 409,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": false,\n  \"message\": \"Email already registered\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.status && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('token', res.data.token);",
+                  "    console.log('Token saved:', res.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tenant_email}}\",\n  \"password\": \"{{tenant_password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/tenant/login",
+              "host": ["{{base_url}}"],
+              "path": ["tenant", "login"]
+            },
+            "description": "Authenticate a tenant. Returns a JWT token that is automatically saved to the `token` collection variable."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": true,\n  \"data\": {\n    \"tenant_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"email\": \"test@example.com\",\n    \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\"\n  }\n}"
+            },
+            {
+              "name": "Invalid credentials",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": false,\n  \"message\": \"Invalid credentials\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Current Tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tenant/me",
+              "host": ["{{base_url}}"],
+              "path": ["tenant", "me"]
+            },
+            "description": "Fetch the authenticated tenant's profile. Requires a valid JWT in the Authorization header."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": true,\n  \"data\": {\n    \"tenant_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"email\": \"test@example.com\",\n    \"created_at\": \"2026-01-01T00:00:00\",\n    \"is_active\": true\n  }\n}"
+            },
+            {
+              "name": "Unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"detail\": \"Missing or invalid Authorization header\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Documents",
+      "item": [
+        {
+          "name": "Index Document",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.status && res.data && res.data.doc_id) {",
+                  "    pm.collectionVariables.set('doc_id', res.data.doc_id);",
+                  "    console.log('doc_id saved:', res.data.doc_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "File to index (.pdf, .docx, .txt, .md, .csv, .json)"
+                },
+                {
+                  "key": "tags",
+                  "value": "finance,2024,quarterly",
+                  "type": "text",
+                  "description": "Optional comma-separated tags"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/documents",
+              "host": ["{{base_url}}"],
+              "path": ["documents"]
+            },
+            "description": "Upload a file for async Elasticsearch indexing.\n\nReturns 202 immediately. The background worker processes and indexes the file.\n`doc_id` is automatically saved to the collection variable after a successful response.\n\nRate limit: 20 requests/minute per tenant."
+          },
+          "response": [
+            {
+              "name": "Accepted",
+              "status": "Accepted",
+              "code": 202,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": true,\n  \"data\": {\n    \"doc_id\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\",\n    \"file_name\": \"report.pdf\",\n    \"status\": \"queued\",\n    \"tenant_id\": \"550e8400-e29b-41d4-a716-446655440000\"\n  }\n}"
+            },
+            {
+              "name": "Rate limit exceeded",
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"detail\": \"Rate limit exceeded: 20 requests per 60s allowed for 'index'.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Search Documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/search?q=quarterly+report&page=1&size=10&fuzzy=true",
+              "host": ["{{base_url}}"],
+              "path": ["search"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "quarterly report",
+                  "description": "Search query (required)"
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Page number (default: 1)"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Results per page, max 100 (default: 10)"
+                },
+                {
+                  "key": "fuzzy",
+                  "value": "true",
+                  "description": "Enable typo-tolerant matching (default: true)"
+                },
+                {
+                  "key": "tags",
+                  "value": "finance,2024",
+                  "description": "Comma-separated tag filters",
+                  "disabled": true
+                },
+                {
+                  "key": "file_types",
+                  "value": "pdf,docx",
+                  "description": "Comma-separated file type filters",
+                  "disabled": true
+                },
+                {
+                  "key": "date_from",
+                  "value": "2024-01-01",
+                  "description": "ISO date lower bound",
+                  "disabled": true
+                },
+                {
+                  "key": "date_to",
+                  "value": "2024-12-31",
+                  "description": "ISO date upper bound",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Full-text search across the authenticated tenant's documents.\n\nSupports:\n- Pagination (`page`, `size`)\n- Fuzzy matching for typo tolerance\n- Tag, file type, and date range filters\n- Result highlighting (`<mark>` tags in `content_preview`)\n- Redis caching (5-minute TTL)\n\nRate limit: 100 requests/minute per tenant."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": true,\n  \"data\": {\n    \"hits\": [\n      {\n        \"doc_id\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\",\n        \"title\": \"Q3_Report.pdf\",\n        \"content_preview\": \"...quarterly <mark>revenue</mark> grew by 12%...\",\n        \"tags\": [\"finance\", \"2024\"],\n        \"file_type\": \"pdf\",\n        \"file_name\": \"Q3_Report.pdf\",\n        \"score\": 4.512,\n        \"created_at\": \"2024-09-01T00:00:00\",\n        \"highlights\": {}\n      }\n    ],\n    \"total\": 1,\n    \"page\": 1,\n    \"size\": 10,\n    \"took_ms\": 12,\n    \"cache_hit\": false,\n    \"query\": \"quarterly report\",\n    \"tenant_id\": \"550e8400-e29b-41d4-a716-446655440000\"\n  }\n}"
+            },
+            {
+              "name": "Rate limit exceeded",
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"detail\": \"Rate limit exceeded: 100 requests per 60s allowed for 'search'.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Document",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/documents/{{doc_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["documents", "{{doc_id}}"]
+            },
+            "description": "Retrieve document metadata by ID, scoped to the authenticated tenant.\n\nChecks Redis cache first (10-minute TTL), then falls back to PostgreSQL."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": true,\n  \"data\": {\n    \"id\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\",\n    \"tenant_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"title\": \"Q3_Report.pdf\",\n    \"content_preview\": \"Quarterly revenue grew by 12% year-over-year...\",\n    \"tags\": \"[\\\"finance\\\", \\\"2024\\\"]\",\n    \"file_size\": 204800,\n    \"file_type\": \"pdf\",\n    \"status\": \"indexed\",\n    \"created_at\": \"2024-09-01T00:00:00\"\n  }\n}"
+            },
+            {
+              "name": "Not found",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": false,\n  \"message\": \"Document not found\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete Document",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/documents/{{doc_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["documents", "{{doc_id}}"]
+            },
+            "description": "Delete a document from PostgreSQL and Elasticsearch, then invalidate its Redis cache.\n\nScoped to the authenticated tenant — tenants cannot delete each other's documents."
+          },
+          "response": [
+            {
+              "name": "Deleted",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": true,\n  \"data\": {\n    \"deleted\": true,\n    \"doc_id\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\"\n  }\n}"
+            },
+            {
+              "name": "Not found",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": false,\n  \"message\": \"Document not found\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
